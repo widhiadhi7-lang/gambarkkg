@@ -1,0 +1,110 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Bank Gambar Soal - KKGK Jatiasih</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&display=swap" rel="stylesheet">
+</head>
+<body class="bg-slate-50 text-slate-800 font-['Inter'] min-h-screen p-4 sm:p-8">
+    <div class="max-w-5xl mx-auto">
+        <!-- Header -->
+        <div class="bg-white rounded-2xl p-6 shadow-sm border border-slate-200 mb-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+            <div>
+                <h1 class="text-xl sm:text-2xl font-bold text-slate-900">Katalog Bank Gambar Soal</h1>
+                <p class="text-xs sm:text-sm text-slate-500 mt-1">Klik tombol salin untuk menempelkan nama file ke Google Spreadsheet.</p>
+            </div>
+            <div id="notif" class="hidden px-4 py-2 rounded-xl bg-emerald-100 text-emerald-800 text-xs font-bold">
+                Tersalin ke clipboard!
+            </div>
+        </div>
+
+        <!-- Pengaturan Akun GitHub (Otomatis deteksi jika repo Public) -->
+        <div id="setup-box" class="bg-blue-50 border border-blue-200 rounded-2xl p-5 mb-6">
+            <p class="text-xs font-bold text-blue-900 mb-2">Masukkan Username GitHub & Nama Repositori Anda (1 kali saja):</p>
+            <div class="flex flex-col sm:flex-row gap-2">
+                <input type="text" id="gh-user" placeholder="Username GitHub (misal: widhiadhi7)" class="px-3 py-2 rounded-xl border border-blue-200 text-sm bg-white flex-1">
+                <input type="text" id="gh-repo" placeholder="Nama Repo (misal: gambarkkg)" class="px-3 py-2 rounded-xl border border-blue-200 text-sm bg-white flex-1">
+                <button onclick="muatGambar()" class="px-5 py-2 rounded-xl bg-blue-600 text-white text-sm font-bold hover:bg-blue-700 cursor-pointer">
+                    Tampilkan Gambar
+                </button>
+            </div>
+        </div>
+
+        <!-- Grid Daftar Gambar -->
+        <div id="galeri" class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-4"></div>
+    </div>
+
+    <script>
+        // Simpan & muat konfigurasi GitHub dari localStorage
+        window.onload = () => {
+            const savedUser = localStorage.getItem('gh_user');
+            const savedRepo = localStorage.getItem('gh_repo');
+            if (savedUser && savedRepo) {
+                document.getElementById('gh-user').value = savedUser;
+                document.getElementById('gh-repo').value = savedRepo;
+                muatGambar();
+            }
+        };
+
+        async function muatGambar() {
+            const user = document.getElementById('gh-user').value.trim();
+            const repo = document.getElementById('gh-repo').value.trim();
+            if (!user || !repo) return;
+
+            localStorage.setItem('gh_user', user);
+            localStorage.setItem('gh_repo', repo);
+
+            const galeri = document.getElementById('galeri');
+            galeri.innerHTML = '<p class="col-span-full text-center text-sm text-slate-500 py-8">Memuat daftar gambar...</p>';
+
+            try {
+                const res = await fetch(`https://api.github.com/repos/${user}/${repo}/contents/`);
+                const files = await res.json();
+                const gambar = files.filter(f => /\.(jpg|jpeg|png|gif|webp|svg)$/i.test(f.name));
+
+                if (gambar.length === 0) {
+                    galeri.innerHTML = '<p class="col-span-full text-center text-sm text-slate-500 py-8">Belum ada file gambar di repositori ini.</p>';
+                    return;
+                }
+
+                galeri.innerHTML = gambar.map(item => `
+                    <div class="bg-white rounded-2xl p-3 border border-slate-200 shadow-sm flex flex-col justify-between">
+                        <div class="aspect-square bg-slate-100 rounded-xl overflow-hidden mb-3 flex items-center justify-center">
+                            <img src="./${item.name}" alt="${item.name}" class="max-h-full max-w-full object-contain">
+                        </div>
+                        <div>
+                            <p class="text-xs font-bold text-slate-800 truncate mb-2" title="${item.name}">${item.name}</p>
+                            <div class="grid grid-cols-2 gap-1.5">
+                                <button onclick="salinTeks('${item.name}')" class="py-1.5 px-2 rounded-lg bg-slate-900 text-white text-[11px] font-semibold hover:bg-slate-700 cursor-pointer">
+                                    Salin Nama
+                                </button>
+                                <button onclick="salinTeks('https://gambarkkg.pages.dev/${item.name}')" class="py-1.5 px-2 rounded-lg bg-blue-50 text-blue-700 text-[11px] font-semibold hover:bg-blue-100 cursor-pointer">
+                                    Salin Link
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+                `).join('');
+            } catch (err) {
+                galeri.innerHTML = '<p class="col-span-full text-center text-sm text-red-600 py-8">Gagal membaca repositori. Pastikan repositori GitHub berstatus Public.</p>';
+            }
+        }
+
+        function salinTeks(teks) {
+            const el = document.createElement('textarea');
+            el.value = teks;
+            document.body.appendChild(el);
+            el.select();
+            document.execCommand('copy');
+            document.body.removeChild(el);
+
+            const notif = document.getElementById('notif');
+            notif.textContent = `Tersalin: ${teks}`;
+            notif.classList.remove('hidden');
+            setTimeout(() => notif.classList.add('hidden'), 2500);
+        }
+    </script>
+</body>
+</html>
