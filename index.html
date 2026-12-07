@@ -45,18 +45,86 @@
             if (!user || !repo) return;
 
             const galeri = document.getElementById('galeri');
-            galeri.innerHTML = '<p class="col-span-full text-center text-sm text-slate-500 py-10">Mengambil daftar & pratinjau gambar...</p>';
+            const cacheKey = `cache_galeri_${user}_${repo}`;
+
+            // 1. Tampilkan INSTAN dari cache jika sudah pernah dimuat (0 detik)
+            const tersimpanAwal = localStorage.getItem(cacheKey);
+            if (tersimpanAwal) {
+                renderGaleri(JSON.parse(tersimpanAwal), user, repo);
+            } else {
+                galeri.innerHTML = '<p class="col-span-full text-center text-sm text-slate-500 py-10">Mengambil daftar & pratinjau gambar...</p>';
+            }
 
             try {
-                // Gunakan cache lokal sebagai tampilan instan jika API GitHub sedang terkena limit IP
-                const cacheKey = `cache_galeri_${user}_${repo}`;
                 let daftarGambar = [];
 
-                // Coba ambil via API GitHub terlebih dahulu
-                let res = await fetch(`https://api.github.com/repos/${user}/${repo}/git/trees/main?recursive=1`);
-                if (!res.ok && res.status === 404) {
-                    res = await fetch(`https://api.github.com/repos/${user}/${repo}/git/trees/master?recursive=1`);
+                // 2. Coba jalur cepat API GitHub (batas waktu 3 detik agar tidak lama menunggu)
+                const controller = new AbortController();
+                const timeoutId = setTimeout(() => controller.abort(), 3000);
+
+                let res = await fetch(`https://api.github.com/repos/${user}/${repo}/git/trees/main?recursive=1`, { signal: controller.signal }).catch(() => null);
+                clearTimeout(timeoutId);
+
+                if (res && res.ok) {
+                    const data = await res.json();
+                    const files = data.tree || [];
+                    daftarGambar = files
+                        .filter(f => f.type === 'blob' && /\.(jpg|jpeg|png|gif|webp|svg)$/i.test(f.path))
+                        .map(f => f.path);
+                } else {
+                    // 3. Jalur cadangan jika API GitHub kena limit IP
+                    const htmlRes = await fetch(`https://api.allorigins.win/get?url=${encodeURIComponent(`https://github.com/${user}/${repo}`)}`);
+                    if (htmlRes.ok) {
+                        const htmlJson = await htmlRes.json();
+                        const regex = new RegExp(`/${user}/${repo}/blob/[^/]+/([^"']+\\.(?:jpg|jpeg|png|gif|webp|svg))`, 'gi');
+                        const matches = [...htmlJson.contents.matchAll(regex)];
+                        daftarGambar = [...new Set(matches.map(m => decodeURIComponent(m[1])))];
+                    }
                 }
+
+                if (daftarGambar.length > 0) {
+                    localStorage.setItem(cacheKey, JSON.stringify(daftarGambar));
+                    renderGaleri(daftarGambar, user, repo);
+                } else if (!tersimpanAwal) {
+                    galeri.innerHTML = '<p class="col-span-full text-center text-sm text-slate-500 py-10">Belum ada gambar ditemukan. Pastikan repositori Public dan sudah berisi file gambar.</p>';
+                }
+            } catch (err) {
+                if (!tersimpanAwal) {
+                    galeri.innerHTML = `
+                        <div class="col-span-full text-center py-6 px-4 bg-amber-50 border border-amber-200 rounded-2xl">
+                            <p class="text-sm font-bold text-amber-800">Koneksi sedang sibuk. Silakan klik tombol "Tampilkan Semua Gambar" sekali lagi.</p>
+                        </div>
+                    `;
+                }
+            }
+        }
+
+        function renderGaleri(daftarGambar, user, repo) {
+            const galeri = document.getElementById('galeri');
+            galeri.innerHTML = daftarGambar.map(namaFile => {
+                const urlCloudflare = `https://${repo}.pages.dev/${namaFile}`;
+                const urlRaw = `https://raw.githubusercontent.com/${user}/${repo}/main/${namaFile}`;
+
+                return `
+                    <div class="bg-white rounded-2xl p-3 border border-slate-200 shadow-sm hover:shadow-md transition flex flex-col justify-between">
+                        <div class="aspect-square bg-slate-100 rounded-xl overflow-hidden mb-3 flex items-center justify-center p-2">
+                            <img src="${urlCloudflare}" onerror="this.onerror=null; this.src='${urlRaw}';" alt="${namaFile}" class="max-h-full max-w-full object-contain">
+                        </div>
+                        <div>
+                            <p class="text-xs font-bold text-slate-800 truncate mb-2" title="${namaFile}">${namaFile}</p>
+                            <div class="grid grid-cols-2 gap-1.5">
+                                <button onclick="salinTeks('${namaFile}')" class="py-1.5 px-2 rounded-lg bg-slate-900 text-white text-[11px] font-semibold hover:bg-slate-700 cursor-pointer">
+                                    Salin Nama
+                                </button>
+                                <button onclick="salinTeks('${urlCloudflare}')" class="py-1.5 px-2 rounded-lg bg-blue-50 text-blue-700 text-[11px] font-semibold hover:bg-blue-100 cursor-pointer">
+                                    Salin Link
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+                `;
+            }).join('');
+        }
 
                 if (res.ok) {
                     const data = await res.json();
