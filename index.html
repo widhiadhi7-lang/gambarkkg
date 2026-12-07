@@ -48,30 +48,50 @@
             galeri.innerHTML = '<p class="col-span-full text-center text-sm text-slate-500 py-10">Mengambil daftar & pratinjau gambar...</p>';
 
             try {
-                // Membaca seluruh isi repositori secara otomatis (mendukung branch main maupun master)
+                // Gunakan cache lokal sebagai tampilan instan jika API GitHub sedang terkena limit IP
+                const cacheKey = `cache_galeri_${user}_${repo}`;
+                let daftarGambar = [];
+
+                // Coba ambil via API GitHub terlebih dahulu
                 let res = await fetch(`https://api.github.com/repos/${user}/${repo}/git/trees/main?recursive=1`);
-                if (!res.ok) {
+                if (!res.ok && res.status === 404) {
                     res = await fetch(`https://api.github.com/repos/${user}/${repo}/git/trees/master?recursive=1`);
                 }
-                const data = await res.json();
 
-                if (!res.ok) {
-                    throw new Error(data.message || 'Gagal membaca repositori');
+                if (res.ok) {
+                    const data = await res.json();
+                    const files = data.tree || [];
+                    daftarGambar = files
+                        .filter(f => f.type === 'blob' && /\.(jpg|jpeg|png|gif|webp|svg)$/i.test(f.path))
+                        .map(f => f.path);
+                    localStorage.setItem(cacheKey, JSON.stringify(daftarGambar));
+                } else {
+                    // Fallback Anti-Limit: Baca langsung halaman publik GitHub tanpa API
+                    const htmlRes = await fetch(`https://api.allorigins.win/get?url=${encodeURIComponent(`https://github.com/${user}/${repo}`)}`);
+                    if (htmlRes.ok) {
+                        const htmlJson = await htmlRes.json();
+                        const regex = new RegExp(`/${user}/${repo}/blob/[^/]+/([^"']+\\.(?:jpg|jpeg|png|gif|webp|svg))`, 'gi');
+                        const matches = [...htmlJson.contents.matchAll(regex)];
+                        daftarGambar = [...new Set(matches.map(m => decodeURIComponent(m[1])))];
+                        if (daftarGambar.length > 0) {
+                            localStorage.setItem(cacheKey, JSON.stringify(daftarGambar));
+                        }
+                    }
                 }
 
-                // Saring hanya file gambar
-                const files = data.tree || [];
-                const gambar = files.filter(f => f.type === 'blob' && /\.(jpg|jpeg|png|gif|webp|svg)$/i.test(f.path));
+                // Jika kedua jalur sedang sibuk, gunakan data terakhir yang tersimpan di browser
+                if (daftarGambar.length === 0) {
+                    const tersimpan = localStorage.getItem(cacheKey);
+                    if (tersimpan) daftarGambar = JSON.parse(tersimpan);
+                }
 
-                if (gambar.length === 0) {
-                    galeri.innerHTML = '<p class="col-span-full text-center text-sm text-slate-500 py-10">Belum ada gambar yang di-upload di repositori ini.</p>';
+                if (daftarGambar.length === 0) {
+                    galeri.innerHTML = '<p class="col-span-full text-center text-sm text-slate-500 py-10">Belum ada gambar ditemukan. Pastikan repositori Public dan sudah berisi file gambar.</p>';
                     return;
                 }
 
                 // Tampilkan semua kartu pratinjau gambar
-                galeri.innerHTML = gambar.map(item => {
-                    const namaFile = item.path;
-                    // Gunakan raw.githubusercontent sebagai cadangan otomatis jika Cloudflare masih memproses cache
+                galeri.innerHTML = daftarGambar.map(namaFile => {
                     const urlCloudflare = `https://${repo}.pages.dev/${namaFile}`;
                     const urlRaw = `https://raw.githubusercontent.com/${user}/${repo}/main/${namaFile}`;
 
@@ -96,9 +116,8 @@
                 }).join('');
             } catch (err) {
                 galeri.innerHTML = `
-                    <div class="col-span-full text-center py-6 px-4 bg-red-50 border border-red-200 rounded-2xl">
-                        <p class="text-sm font-bold text-red-700">Gagal memuat daftar gambar: ${err.message}</p>
-                        <p class="text-xs text-red-600 mt-1">Pastikan nama username/repositori benar dan repositori berstatus Public.</p>
+                    <div class="col-span-full text-center py-6 px-4 bg-amber-50 border border-amber-200 rounded-2xl">
+                        <p class="text-sm font-bold text-amber-800">Koneksi sedang sibuk. Silakan klik tombol "Tampilkan Semua Gambar" sekali lagi.</p>
                     </div>
                 `;
             }
