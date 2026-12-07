@@ -21,14 +21,26 @@
         </div>
 
         <!-- Pengaturan Akun GitHub (Otomatis deteksi jika repo Public) -->
-        <div id="setup-box" class="bg-blue-50 border border-blue-200 rounded-2xl p-5 mb-6">
-            <p class="text-xs font-bold text-blue-900 mb-2">Masukkan Username GitHub & Nama Repositori Anda (1 kali saja):</p>
-            <div class="flex flex-col sm:flex-row gap-2">
-                <input type="text" id="gh-user" placeholder="Username GitHub (misal: widhiadhi7)" class="px-3 py-2 rounded-xl border border-blue-200 text-sm bg-white flex-1">
-                <input type="text" id="gh-repo" placeholder="Nama Repo (misal: gambarkkg)" class="px-3 py-2 rounded-xl border border-blue-200 text-sm bg-white flex-1">
-                <button onclick="muatGambar()" class="px-5 py-2 rounded-xl bg-blue-600 text-white text-sm font-bold hover:bg-blue-700 cursor-pointer">
-                    Tampilkan Gambar
-                </button>
+        <div id="setup-box" class="bg-blue-50 border border-blue-200 rounded-2xl p-5 mb-6 space-y-4">
+            <div>
+                <p class="text-xs font-bold text-blue-900 mb-2">Konfigurasi Repositori GitHub:</p>
+                <div class="flex flex-col sm:flex-row gap-2">
+                    <input type="text" id="gh-user" value="widhiadhi7-lang" placeholder="Username GitHub" class="px-3 py-2 rounded-xl border border-blue-200 text-sm bg-white flex-1">
+                    <input type="text" id="gh-repo" value="gambarkkg" placeholder="Nama Repo" class="px-3 py-2 rounded-xl border border-blue-200 text-sm bg-white flex-1">
+                    <button onclick="muatGambar()" class="px-5 py-2 rounded-xl bg-blue-600 text-white text-sm font-bold hover:bg-blue-700 cursor-pointer">
+                        Muat Ulang Galeri
+                    </button>
+                </div>
+            </div>
+            <!-- Cek Cepat Manual -->
+            <div class="pt-3 border-t border-blue-200/70">
+                <p class="text-xs font-semibold text-blue-800 mb-2">Atau Cek & Salin Langsung Nama File:</p>
+                <div class="flex flex-col sm:flex-row gap-2">
+                    <input type="text" id="manual-file" placeholder="Ketik nama file, misal: logokkg.jpeg" class="px-3 py-2 rounded-xl border border-blue-200 text-sm bg-white flex-1">
+                    <button onclick="cekManual()" class="px-5 py-2 rounded-xl bg-slate-800 text-white text-sm font-bold hover:bg-slate-700 cursor-pointer">
+                        Tampilkan & Salin
+                    </button>
+                </div>
             </div>
         </div>
 
@@ -37,16 +49,42 @@
     </div>
 
     <script>
-        // Simpan & muat konfigurasi GitHub dari localStorage
+        // Simpan & muat konfigurasi GitHub dari localStorage dengan nilai bawaan widhiadhi7-lang/gambarkkg
         window.onload = () => {
-            const savedUser = localStorage.getItem('gh_user');
-            const savedRepo = localStorage.getItem('gh_repo');
-            if (savedUser && savedRepo) {
-                document.getElementById('gh-user').value = savedUser;
-                document.getElementById('gh-repo').value = savedRepo;
-                muatGambar();
-            }
+            const savedUser = localStorage.getItem('gh_user') || 'widhiadhi7-lang';
+            const savedRepo = localStorage.getItem('gh_repo') || 'gambarkkg';
+            document.getElementById('gh-user').value = savedUser;
+            document.getElementById('gh-repo').value = savedRepo;
+            muatGambar();
         };
+
+        function buatKartuGambar(namaFile) {
+            return `
+                <div class="bg-white rounded-2xl p-3 border border-slate-200 shadow-sm flex flex-col justify-between">
+                    <div class="aspect-square bg-slate-100 rounded-xl overflow-hidden mb-3 flex items-center justify-center p-2">
+                        <img src="https://gambarkkg.pages.dev/${namaFile}" alt="${namaFile}" class="max-h-full max-w-full object-contain" onerror="this.src='https://placehold.co/200x200/e2e8f0/475569?text=File+Tidak+Ditemukan'">
+                    </div>
+                    <div>
+                        <p class="text-xs font-bold text-slate-800 truncate mb-2" title="${namaFile}">${namaFile}</p>
+                        <div class="grid grid-cols-2 gap-1.5">
+                            <button onclick="salinTeks('${namaFile}')" class="py-1.5 px-2 rounded-lg bg-slate-900 text-white text-[11px] font-semibold hover:bg-slate-700 cursor-pointer">
+                                Salin Nama
+                            </button>
+                            <button onclick="salinTeks('https://gambarkkg.pages.dev/${namaFile}')" class="py-1.5 px-2 rounded-lg bg-blue-50 text-blue-700 text-[11px] font-semibold hover:bg-blue-100 cursor-pointer">
+                                Salin Link
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            `;
+        }
+
+        function cekManual() {
+            const namaFile = document.getElementById('manual-file').value.trim();
+            if (!namaFile) return;
+            document.getElementById('galeri').innerHTML = buatKartuGambar(namaFile);
+            salinTeks(namaFile);
+        }
 
         async function muatGambar() {
             const user = document.getElementById('gh-user').value.trim();
@@ -60,35 +98,30 @@
             galeri.innerHTML = '<p class="col-span-full text-center text-sm text-slate-500 py-8">Memuat daftar gambar...</p>';
 
             try {
-                const res = await fetch(`https://api.github.com/repos/${user}/${repo}/contents/`);
-                const files = await res.json();
-                const gambar = files.filter(f => /\.(jpg|jpeg|png|gif|webp|svg)$/i.test(f.name));
+                // Menggunakan Git Trees API (lebih stabil untuk membaca daftar file)
+                const res = await fetch(`https://api.github.com/repos/${user}/${repo}/git/trees/main?recursive=1`);
+                const data = await res.json();
+
+                if (!res.ok) {
+                    throw new Error(data.message || 'Gagal terhubung ke GitHub API');
+                }
+
+                const files = data.tree || [];
+                const gambar = files.filter(f => f.type === 'blob' && /\.(jpg|jpeg|png|gif|webp|svg)$/i.test(f.path));
 
                 if (gambar.length === 0) {
                     galeri.innerHTML = '<p class="col-span-full text-center text-sm text-slate-500 py-8">Belum ada file gambar di repositori ini.</p>';
                     return;
                 }
 
-                galeri.innerHTML = gambar.map(item => `
-                    <div class="bg-white rounded-2xl p-3 border border-slate-200 shadow-sm flex flex-col justify-between">
-                        <div class="aspect-square bg-slate-100 rounded-xl overflow-hidden mb-3 flex items-center justify-center">
-                            <img src="./${item.name}" alt="${item.name}" class="max-h-full max-w-full object-contain">
-                        </div>
-                        <div>
-                            <p class="text-xs font-bold text-slate-800 truncate mb-2" title="${item.name}">${item.name}</p>
-                            <div class="grid grid-cols-2 gap-1.5">
-                                <button onclick="salinTeks('${item.name}')" class="py-1.5 px-2 rounded-lg bg-slate-900 text-white text-[11px] font-semibold hover:bg-slate-700 cursor-pointer">
-                                    Salin Nama
-                                </button>
-                                <button onclick="salinTeks('https://gambarkkg.pages.dev/${item.name}')" class="py-1.5 px-2 rounded-lg bg-blue-50 text-blue-700 text-[11px] font-semibold hover:bg-blue-100 cursor-pointer">
-                                    Salin Link
-                                </button>
-                            </div>
-                        </div>
-                    </div>
-                `).join('');
+                galeri.innerHTML = gambar.map(item => buatKartuGambar(item.path)).join('');
             } catch (err) {
-                galeri.innerHTML = '<p class="col-span-full text-center text-sm text-red-600 py-8">Gagal membaca repositori. Pastikan repositori GitHub berstatus Public.</p>';
+                galeri.innerHTML = `
+                    <div class="col-span-full text-center py-6 px-4 bg-red-50 border border-red-200 rounded-2xl">
+                        <p class="text-sm font-bold text-red-700">Kendala Memuat Otomatis: ${err.message}</p>
+                        <p class="text-xs text-red-600 mt-1">Gunakan kotak "Cek & Salin Langsung Nama File" di atas (ketik <b>logokkg.jpeg</b>).</p>
+                    </div>
+                `;
             }
         }
 
