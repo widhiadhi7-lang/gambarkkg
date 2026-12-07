@@ -24,9 +24,53 @@
         <div class="bg-blue-50 border border-blue-200 rounded-2xl p-4 sm:p-5 mb-6 flex flex-col sm:flex-row items-stretch sm:items-center gap-3">
             <input type="text" id="gh-user" value="widhiadhi7-lang" placeholder="Username GitHub" class="px-4 py-2.5 rounded-xl border border-blue-200 text-sm font-medium bg-white flex-1 focus:outline-none focus:ring-2 focus:ring-blue-500">
             <input type="text" id="gh-repo" value="gambarkkg" placeholder="Nama Repositori" class="px-4 py-2.5 rounded-xl border border-blue-200 text-sm font-medium bg-white flex-1 focus:outline-none focus:ring-2 focus:ring-blue-500">
-            <button onclick="muatGambar()" class="px-6 py-2.5 rounded-xl bg-blue-600 text-white text-sm font-bold hover:bg-blue-700 transition cursor-pointer shrink-0">
-                Tampilkan Semua Gambar
+            <button onclick="muatGambar()" class="px-5 py-2.5 rounded-xl bg-blue-600 text-white text-sm font-bold hover:bg-blue-700 transition cursor-pointer shrink-0">
+                Muat Ulang Galeri
             </button>
+            <button onclick="toggleUploadPanel()" class="px-5 py-2.5 rounded-xl bg-emerald-600 text-white text-sm font-bold hover:bg-emerald-700 transition cursor-pointer shrink-0">
+                + Upload Gambar
+            </button>
+        </div>
+
+        <!-- Panel Upload Gambar Langsung ke GitHub -->
+        <div id="panel-upload" class="hidden bg-white border border-emerald-200 rounded-2xl p-5 sm:p-6 mb-6 shadow-sm">
+            <div class="flex items-center justify-between mb-4">
+                <h2 class="text-base font-bold text-slate-900">Upload Gambar Baru ke Repositori</h2>
+                <button onclick="toggleUploadPanel()" class="text-xs font-semibold text-slate-400 hover:text-slate-600 cursor-pointer">Tutup ✕</button>
+            </div>
+
+            <div class="grid grid-cols-1 md:grid-cols-3 gap-4 mb-4">
+                <div>
+                    <label class="block text-xs font-semibold text-slate-700 mb-1">
+                        Token Akses GitHub
+                        <a href="https://github.com/settings/tokens/new?scopes=repo&description=UploadGambarKKGK" target="_blank" class="text-blue-600 underline ml-1">Buat Token</a>
+                    </label>
+                    <input type="password" id="gh-token" placeholder="Tempel token ghp_..." class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500">
+                </div>
+                <div>
+                    <label class="block text-xs font-semibold text-slate-700 mb-1">Nama File Manual (Opsional)</label>
+                    <input type="text" id="custom-nama" placeholder="Contoh: soal-ipa-1 (tanpa ekstensi)" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500">
+                </div>
+                <div>
+                    <label class="block text-xs font-semibold text-slate-700 mb-1">Pilih File Gambar</label>
+                    <input type="file" id="file-gambar" accept="image/*" multiple class="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs bg-slate-50 file:mr-3 file:py-1.5 file:px-3 file:rounded-lg file:border-0 file:text-xs file:font-semibold file:bg-emerald-50 file:text-emerald-700 hover:file:bg-emerald-100">
+                </div>
+            </div>
+
+            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b border-slate-100">
+                <p id="status-upload" class="text-xs text-slate-500">Kosongkan nama manual jika ingin memakai nama asli file.</p>
+                <button id="btn-proses-upload" onclick="uploadKeGithub()" class="px-6 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-bold transition cursor-pointer shrink-0">
+                    Mulai Upload Sekarang
+                </button>
+            </div>
+
+            <!-- Input Manual ke Daftar Galeri (Tanpa Upload Ulang) -->
+            <div class="pt-4 flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5">
+                <input type="text" id="manual-galeri-nama" placeholder="Masukkan nama file yang sudah ada di GitHub (contoh: logokkg.jpeg)" class="flex-1 px-3.5 py-2 rounded-xl border border-slate-200 text-xs focus:outline-none focus:ring-2 focus:ring-blue-500">
+                <button onclick="tambahManualKeGaleri()" class="px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-white text-xs font-bold transition cursor-pointer shrink-0">
+                    + Tampilkan & Salin Link
+                </button>
+            </div>
         </div>
 
         <!-- Grid Daftar Gambar & Preview Otomatis -->
@@ -35,23 +79,155 @@
 
     <script>
         window.onload = () => {
+            const savedToken = localStorage.getItem('gh_pat_kkgk');
+            if (savedToken) document.getElementById('gh-token').value = savedToken;
             muatGambar();
         };
+
+        function toggleUploadPanel() {
+            document.getElementById('panel-upload').classList.toggle('hidden');
+        }
+
+        async function uploadKeGithub() {
+            const user = document.getElementById('gh-user').value.trim();
+            const repo = document.getElementById('gh-repo').value.trim();
+            const token = document.getElementById('gh-token').value.trim();
+            const customNama = document.getElementById('custom-nama').value.trim();
+            const fileInput = document.getElementById('file-gambar');
+            const statusEl = document.getElementById('status-upload');
+            const btn = document.getElementById('btn-proses-upload');
+
+            if (!token) {
+                statusEl.innerHTML = '<span class="text-red-600 font-bold">Harap masukkan Token GitHub terlebih dahulu (klik link "Buat Token" di atas).</span>';
+                return;
+            }
+            if (!fileInput.files.length) {
+                statusEl.innerHTML = '<span class="text-red-600 font-bold">Pilih minimal 1 gambar yang ingin di-upload.</span>';
+                return;
+            }
+
+            // Simpan token ke memori browser agar berikutnya tidak perlu mengisi ulang
+            localStorage.setItem('gh_pat_kkgk', token);
+
+            btn.disabled = true;
+            btn.textContent = 'Mengupload...';
+            let berhasil = 0;
+            const listBaru = [];
+            const totalFile = fileInput.files.length;
+
+            for (let i = 0; i < totalFile; i++) {
+                const file = fileInput.files[i];
+                const ext = file.name.includes('.') ? file.name.substring(file.name.lastIndexOf('.')).toLowerCase() : '.png';
+                
+                // Gunakan nama manual jika diisi, atau nama file asli jika dikosongkan
+                let namaBersih;
+                if (customNama) {
+                    const dasarManual = customNama.replace(/\.[^/.]+$/, '').trim().replace(/\s+/g, '-');
+                    namaBersih = totalFile > 1 ? `${dasarManual}-${i + 1}${ext}` : `${dasarManual}${ext}`;
+                } else {
+                    namaBersih = file.name.trim().replace(/\s+/g, '-');
+                }
+                statusEl.innerHTML = `<span class="text-blue-600 font-semibold">Sedang mengupload ${namaBersih}...</span>`;
+
+                try {
+                    const base64Content = await fileToBase64(file);
+                    const apiUrl = `https://api.github.com/repos/${user}/${repo}/contents/${encodeURIComponent(namaBersih)}`;
+
+                    // Cek jika file dengan nama sama sudah ada (ambil sha agar bisa menimpa)
+                    let sha = null;
+                    const cekRes = await fetch(apiUrl, {
+                        headers: { 'Authorization': `Bearer ${token}` }
+                    });
+                    if (cekRes.ok) {
+                        const existing = await cekRes.json();
+                        sha = existing.sha;
+                    }
+
+                    const payload = {
+                        message: `Upload gambar ${namaBersih}`,
+                        content: base64Content
+                    };
+                    if (sha) payload.sha = sha;
+
+                    const putRes = await fetch(apiUrl, {
+                        method: 'PUT',
+                        headers: {
+                            'Authorization': `Bearer ${token}`,
+                            'Content-Type': 'application/json'
+                        },
+                        body: JSON.stringify(payload)
+                    });
+
+                    if (putRes.ok) {
+                        berhasil++;
+                        listBaru.push(namaBersih);
+                    } else {
+                        const errJson = await putRes.json();
+                        statusEl.innerHTML = `<span class="text-red-600 font-bold">Gagal upload ${namaBersih}: ${errJson.message}</span>`;
+                    }
+                } catch (e) {
+                    statusEl.innerHTML = `<span class="text-red-600 font-bold">Terjadi kesalahan jaringan saat upload ${namaBersih}.</span>`;
+                }
+            }
+
+            btn.disabled = false;
+            btn.textContent = 'Mulai Upload Sekarang';
+
+            if (berhasil > 0) {
+                statusEl.innerHTML = `<span class="text-emerald-700 font-bold">Berhasil mengupload ${berhasil} gambar! Cloudflare sedang memproses (±15 detik)...</span>`;
+                fileInput.value = '';
+                document.getElementById('custom-nama').value = '';
+
+                // Tambahkan langsung ke cache galeri agar segera tampil
+                const cacheKey = `cache_galeri_${user}_${repo}`;
+                const lama = JSON.parse(localStorage.getItem(cacheKey) || '[]');
+                const gabungan = [...new Set([...listBaru, ...lama])];
+                localStorage.setItem(cacheKey, JSON.stringify(gabungan));
+                renderGaleri(gabungan, user, repo);
+            }
+        }
+
+        function tambahManualKeGaleri() {
+            const user = document.getElementById('gh-user').value.trim();
+            const repo = document.getElementById('gh-repo').value.trim();
+            const inputManual = document.getElementById('manual-galeri-nama');
+            const namaFile = inputManual.value.trim();
+
+            if (!namaFile) return;
+
+            const cacheKey = `cache_galeri_${user}_${repo}`;
+            const lama = JSON.parse(localStorage.getItem(cacheKey) || '[]');
+            const gabungan = [...new Set([namaFile, ...lama])];
+            localStorage.setItem(cacheKey, JSON.stringify(gabungan));
+            renderGaleri(gabungan, user, repo);
+
+            salinTeks(`https://${repo}.pages.dev/${namaFile}`);
+            inputManual.value = '';
+        }
+
+        function fileToBase64(file) {
+            return new Promise((resolve, reject) => {
+                const reader = new FileReader();
+                reader.onload = () => resolve(reader.result.split(',')[1]);
+                reader.onerror = reject;
+                reader.readAsDataURL(file);
+            });
+        }
 
         async function muatGambar() {
             const user = document.getElementById('gh-user').value.trim();
             const repo = document.getElementById('gh-repo').value.trim();
+            const galeri = document.getElementById('galeri');
+
             if (!user || !repo) return;
 
-            const galeri = document.getElementById('galeri');
             const cacheKey = `cache_galeri_${user}_${repo}`;
+            const tersimpanAwal = JSON.parse(localStorage.getItem(cacheKey) || 'null');
 
-            // Tampilkan instan dari cache jika tersedia
-            const tersimpanAwal = localStorage.getItem(cacheKey);
-            if (tersimpanAwal) {
-                renderGaleri(JSON.parse(tersimpanAwal), user, repo);
+            if (tersimpanAwal && tersimpanAwal.length > 0) {
+                renderGaleri(tersimpanAwal, user, repo);
             } else {
-                galeri.innerHTML = '<p class="col-span-full text-center text-sm text-slate-500 py-10">Mengambil daftar & pratinjau gambar...</p>';
+                galeri.innerHTML = '<p class="col-span-full text-center text-sm text-slate-500 py-10">Memuat daftar gambar...</p>';
             }
 
             try {
